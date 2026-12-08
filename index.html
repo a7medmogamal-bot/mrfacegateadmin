@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0f1e" />
+<title>FaceGate · Admin</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ============ APP SHELL ============ -->
+<div class="app" id="app">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar" id="sidebar" aria-label="التنقل الرئيسي">
+    <div class="sidebar-head">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-text">Face<span>Gate</span></span>
+      </div>
+      <button class="icon-btn sidebar-close" id="sidebarClose" aria-label="إغلاق القائمة">
+        <span class="icon-x"></span>
+      </button>
+    </div>
+
+    <nav class="nav" role="navigation">
+      <button class="nav-item active" data-view="dashboard">
+        <span class="nav-icon nav-icon-dash"></span>
+        <span class="nav-label">لوحة التحكم</span>
+      </button>
+      <button class="nav-item" data-view="visitors">
+        <span class="nav-icon nav-icon-eye"></span>
+        <span class="nav-label">الزوار المجهولون</span>
+        <span class="nav-badge hidden" id="visitorsBadge">0</span>
+      </button>
+      <button class="nav-item" data-view="students">
+        <span class="nav-icon nav-icon-users"></span>
+        <span class="nav-label">الطلاب</span>
+      </button>
+      <button class="nav-item" data-view="add-student">
+        <span class="nav-icon nav-icon-plus"></span>
+        <span class="nav-label">تسجيل طالب</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-mini">
+        <img id="sidebarUserPhoto" alt="user" />
+        <div class="user-mini-info">
+          <div class="user-mini-name" id="sidebarUserName">—</div>
+          <div class="user-mini-email" id="sidebarUserEmail">—</div>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">خروج</button>
+    </div>
+  </aside>
+
+  <!-- ============ OVERLAY (mobile) ============ -->
+  <div class="overlay" id="overlay" aria-hidden="true"></div>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main" id="main">
+
+    <!-- Header -->
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="فتح القائمة">
+        <span class="icon-menu"></span>
+      </button>
+      <h1 class="page-title" id="pageTitle">لوحة التحكم</h1>
+      <div class="topbar-actions">
+        <button class="icon-btn notif-btn" id="notifBtn" aria-label="الإشعارات">
+          <span class="icon-bell"></span>
+          <span class="notif-dot hidden" id="notifDot"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ============ SCREEN: LOGIN ============ -->
+    <section class="view" id="view-login" data-view="login">
+      <div class="login-wrap">
+        <div class="login-card">
+          <div class="login-logo">
+            <span class="brand-dot"></span>
+            <span class="brand-text">Face<span>Gate</span></span>
+          </div>
+          <h2>لوحة تحكم الأدمن</h2>
+          <p>سجل دخول بحساب Google الخاص بك. يجب أن يكون حسابك مصرحاً له بالوصول.</p>
+          <button class="btn btn-primary btn-lg" id="googleLoginBtn">
+            تسجيل الدخول بـ Google
+          </button>
+          <div class="loader hidden" id="loginLoader"></div>
+          <p class="error hidden" id="loginError"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SCREEN: LOADING ============ -->
+    <section class="view" id="view-loading" data-view="loading">
+      <div class="center">
+        <div class="loader"></div>
+        <p id="loadingText">جاري التحميل...</p>
+      </div>
+    </section>
+
+    <!-- ============ SCREEN: NOT AUTHORIZED ============ -->
+    <section class="view" id="view-unauthorized" data-view="unauthorized">
+      <div class="center">
+        <h2 class="warn-text">غير مصرح</h2>
+        <p>هذا الحساب غير موجود في قائمة الأدمنز. تواصل مع المسؤول لإضافتك.</p>
+        <button class="btn btn-ghost" id="retryAuthBtn">إعادة المحاولة</button>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: DASHBOARD ============ -->
+    <section class="view" id="view-dashboard" data-view="dashboard">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">إجمالي الطلاب</div>
+          <div class="stat-value" id="statTotalStudents">—</div>
+          <div class="stat-sub">طالب مسجل</div>
+        </div>
+        <div class="stat-card stat-success">
+          <div class="stat-label">حضور اليوم</div>
+          <div class="stat-value" id="statTodayAttendance">—</div>
+          <div class="stat-sub">طالب حاضر</div>
+        </div>
+        <div class="stat-card stat-warn">
+          <div class="stat-label">غير مدفوعين</div>
+          <div class="stat-value" id="statUnpaid">—</div>
+          <div class="stat-sub">هذا الشهر</div>
+        </div>
+        <div class="stat-card stat-danger">
+          <div class="stat-label">زوار مجهولون</div>
+          <div class="stat-value" id="statUnknown">—</div>
+          <div class="stat-sub">بانتظار المراجعة</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>آخر عمليات الحضور</h3>
+          <button class="btn btn-ghost btn-sm" data-goto="students">عرض الكل</button>
+        </div>
+        <div class="list" id="recentAttendanceList">
+          <div class="empty-state">لا توجد سجلات بعد</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: VISITORS (unknown) ============ -->
+    <section class="view" id="view-visitors" data-view="visitors">
+      <div class="panel-head">
+        <h3>الزوار المجهولون</h3>
+        <div class="panel-actions">
+          <button class="btn btn-ghost btn-sm" id="refreshVisitorsBtn">تحديث</button>
+        </div>
+      </div>
+      <div class="visitors-grid" id="visitorsGrid">
+        <div class="empty-state">لا يوجد زوار مجهولون حالياً</div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: STUDENTS ============ -->
+    <section class="view" id="view-students" data-view="students">
+      <div class="panel-head">
+        <h3>الطلاب</h3>
+        <div class="panel-actions">
+          <input type="search" class="input" id="studentSearch" placeholder="بحث بالاسم..." />
+          <button class="btn btn-primary btn-sm" data-goto="add-student">+ تسجيل طالب</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>الاسم</th>
+              <th>الهاتف</th>
+              <th>حضور اليوم</th>
+              <th>دفع الشهر</th>
+              <th>غياب (شهر)</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="studentsTableBody">
+            <tr><td colspan="6" class="empty-state">لا يوجد طلاب</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: STUDENT PROFILE ============ -->
+    <section class="view" id="view-student-profile" data-view="student-profile">
+      <div class="panel-head">
+        <h3 id="profileName">—</h3>
+        <div class="panel-actions">
+          <button class="btn btn-ghost btn-sm" data-goto="students">رجوع</button>
+        </div>
+      </div>
+
+      <div class="profile-grid">
+        <div class="profile-card">
+          <div class="profile-label">الهاتف</div>
+          <div class="profile-value" id="profilePhone">—</div>
+        </div>
+        <div class="profile-card">
+          <div class="profile-label">حالة الدفع</div>
+          <div class="profile-value" id="profilePaid">—</div>
+        </div>
+        <div class="profile-card">
+          <div class="profile-label">غياب هذا الشهر</div>
+          <div class="profile-value" id="profileMonthAbsence">—</div>
+        </div>
+        <div class="profile-card">
+          <div class="profile-label">إجمالي الغياب</div>
+          <div class="profile-value" id="profileTotalAbsence">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>سجل الحضور</h3>
+        </div>
+        <div class="list" id="profileAttendanceList">
+          <div class="empty-state">لا توجد سجلات</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>الدرجات</h3>
+          <button class="btn btn-ghost btn-sm" id="addGradeBtn">+ إضافة درجة</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الامتحان</th>
+                <th>الدرجة</th>
+                <th>من</th>
+                <th>التاريخ</th>
+              </tr>
+            </thead>
+            <tbody id="gradesTableBody">
+              <tr><td colspan="4" class="empty-state">لا توجد درجات</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h3>إجراءات</h3></div>
+        <div class="action-row">
+          <button class="btn btn-warn" id="togglePaidBtn">تغيير حالة الدفع</button>
+          <button class="btn btn-danger" id="deleteStudentBtn">حذف الطالب</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ VIEW: ADD STUDENT ============ -->
+    <section class="view" id="view-add-student" data-view="add-student">
+      <div class="panel">
+        <div class="panel-head"><h3>تسجيل طالب جديد</h3></div>
+
+        <form class="form" id="addStudentForm">
+          <div class="form-row">
+            <label class="label" for="newStudentName">اسم الطالب</label>
+            <input class="input" type="text" id="newStudentName" required placeholder="مثال: أحمد محمد" />
+          </div>
+
+          <div class="form-row">
+            <label class="label" for="newStudentPhone">رقم الهاتف</label>
+            <input class="input" type="tel" id="newStudentPhone" placeholder="01xxxxxxxxx" />
+          </div>
+
+          <div class="form-row">
+            <label class="label" for="newStudentPaid">دفع الشهر؟</label>
+            <select class="input" id="newStudentPaid">
+              <option value="no">لم يدفع</option>
+              <option value="yes">مدفوع</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <label class="label" for="newStudentImage">صورة الوجه</label>
+            <input class="input" type="file" id="newStudentImage" accept="image/*" />
+            <small class="hint">سيتم استخراج بصمة الوجه من الصورة تلقائياً</small>
+          </div>
+
+          <div class="form-row">
+            <label class="label" for="newStudentSource">مصدر الصورة</label>
+            <select class="input" id="newStudentSource">
+              <option value="upload">رفع صورة</option>
+              <option value="unknown">من زائر مجهول</option>
+            </select>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="submitStudentBtn">
+              تسجيل الطالب
+            </button>
+            <button type="button" class="btn btn-ghost" id="cancelAddBtn">إلغاء</button>
+          </div>
+
+          <p class="error hidden" id="addStudentError"></p>
+          <p class="success hidden" id="addStudentSuccess"></p>
+        </form>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============ TOASTS ============ -->
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<!-- ============ MODAL: UNKNOWN VISITOR ============ -->
+<div class="modal hidden" id="visitorModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>زائر مجهول</h3>
+      <button class="icon-btn" data-close-modal aria-label="إغلاق"><span class="icon-x"></span></button>
+    </div>
+    <div class="modal-body">
+      <img id="visitorModalImage" class="visitor-image" alt="visitor" />
+      <div class="visitor-info">
+        <div class="visitor-info-row"><span>الوقت:</span> <span id="visitorModalTime">—</span></div>
+        <div class="visitor-info-row"><span>الحالة:</span> <span id="visitorModalStatus">—</span></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="visitorRegisterBtn">تسجيل كطالب</button>
+      <button class="btn btn-ghost" id="visitorDismissBtn">تجاهل</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODAL: ADD GRADE ============ -->
+<div class="modal hidden" id="gradeModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>إضافة درجة</h3>
+      <button class="icon-btn" data-close-modal aria-label="إغلاق"><span class="icon-x"></span></button>
+    </div>
+    <div class="modal-body">
+      <div class="form">
+        <div class="form-row">
+          <label class="label" for="gradeExamName">اسم الامتحان</label>
+          <input class="input" type="text" id="gradeExamName" placeholder="مثال: امتحان الشهر" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="gradeScore">الدرجة</label>
+          <input class="input" type="number" id="gradeScore" min="0" placeholder="مثال: 18" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="gradeMax">من</label>
+          <input class="input" type="number" id="gradeMax" min="1" placeholder="مثال: 20" />
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="saveGradeBtn">حفظ</button>
+      <button class="btn btn-ghost" data-close-modal>إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FIREBASE ============ -->
+<script type="module" src="app.js"></script>
+</body>
+</html>
