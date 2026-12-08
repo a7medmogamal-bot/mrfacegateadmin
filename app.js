@@ -1,15 +1,14 @@
 /* ============================================================
-   FaceGate Admin — app.js (with diagnostics)
+   FaceGate Admin — app.js (Final Stable Version)
    ============================================================ */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup,
+  getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult,
   onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentSingleTabManager,
-  doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
+  getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
   collection, query, where, orderBy, limit,
   onSnapshot, addDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -27,14 +26,14 @@ const firebaseConfig = {
   measurementId: "G-3V60QLSH03"
 };
 
+const ADMIN_EMAIL = "a7med.mo.gamal@gmail.com";
 const FACE_API_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js";
 const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model";
 
+// تهيئة Firebase (بدون persistentLocalCache عشان الـ Auth يشتغل صح)
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() })
-});
+const db = getFirestore(app);
 
 /* ============================================================
    HELPERS
@@ -63,12 +62,8 @@ function formatTime(ts) {
   } catch { return "—"; }
 }
 
-function dateKeyNow() {
-  return new Date().toISOString().slice(0, 10);
-}
-function monthKeyNow() {
-  return new Date().toISOString().slice(0, 7);
-}
+function dateKeyNow() { return new Date().toISOString().slice(0, 10); }
+function monthKeyNow() { return new Date().toISOString().slice(0, 7); }
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -110,7 +105,8 @@ function switchView(name) {
   state.currentView = name;
   $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === name));
-  $("pageTitle").textContent = VIEW_TITLES[name] || "FaceGate";
+  const titleEl = $("pageTitle");
+  if (titleEl) titleEl.textContent = VIEW_TITLES[name] || "FaceGate";
   if (window.innerWidth <= 900) closeSidebar();
 }
 
@@ -118,21 +114,21 @@ function switchView(name) {
    SIDEBAR
    ============================================================ */
 function openSidebar() {
-  $("sidebar").classList.add("open");
-  $("overlay").classList.add("show");
+  $("sidebar")?.classList.add("open");
+  $("overlay")?.classList.add("show");
 }
 function closeSidebar() {
-  $("sidebar").classList.remove("open");
-  $("overlay").classList.remove("show");
+  $("sidebar")?.classList.remove("open");
+  $("overlay")?.classList.remove("show");
 }
 
 /* ============================================================
    NAV
    ============================================================ */
 function wireNav() {
-  $("menuBtn").addEventListener("click", openSidebar);
-  $("sidebarClose").addEventListener("click", closeSidebar);
-  $("overlay").addEventListener("click", closeSidebar);
+  $("menuBtn")?.addEventListener("click", openSidebar);
+  $("sidebarClose")?.addEventListener("click", closeSidebar);
+  $("overlay")?.addEventListener("click", closeSidebar);
 
   $$(".nav-item").forEach((item) => {
     item.addEventListener("click", () => {
@@ -159,15 +155,20 @@ function wireNav() {
 const provider = new GoogleAuthProvider();
 
 async function handleGoogleLogin() {
-  $("loginError").classList.add("hidden");
-  $("loginLoader").classList.remove("hidden");
+  const errEl = $("loginError");
+  const loaderEl = $("loginLoader");
+  if (errEl) errEl.classList.add("hidden");
+  if (loaderEl) loaderEl.classList.remove("hidden");
+  
   try {
-    await signInWithPopup(auth, provider);
+    await signInWithRedirect(auth, provider);
+    // الصفحة هتتحول لجوجل وهترجع تاني
   } catch (e) {
-    $("loginError").textContent = "فشل تسجيل الدخول: " + e.message;
-    $("loginError").classList.remove("hidden");
-  } finally {
-    $("loginLoader").classList.add("hidden");
+    if (errEl) {
+      errEl.textContent = "فشل تسجيل الدخول: " + e.message;
+      errEl.classList.remove("hidden");
+    }
+    if (loaderEl) loaderEl.classList.add("hidden");
   }
 }
 
@@ -183,17 +184,27 @@ async function handleLogout() {
 }
 
 function wireAuth() {
-  $("googleLoginBtn").addEventListener("click", handleGoogleLogin);
-  $("logoutBtn").addEventListener("click", handleLogout);
-  $("retryAuthBtn").addEventListener("click", () => checkAdminAndStart());
+  $("googleLoginBtn")?.addEventListener("click", handleGoogleLogin);
+  $("logoutBtn")?.addEventListener("click", handleLogout);
+  $("retryAuthBtn")?.addEventListener("click", () => checkAdminAndStart());
+
+  // التعامل مع نتيجة الـ Redirect
+  getRedirectResult(auth).catch((e) => {
+    console.error("[FaceGate] Redirect error:", e);
+    const errEl = $("loginError");
+    if (errEl) {
+      errEl.textContent = "فشل تسجيل الدخول بعد التوجيه: " + e.message;
+      errEl.classList.remove("hidden");
+    }
+  });
 
   onAuthStateChanged(auth, async (user) => {
     state.user = user;
     if (!user) {
       state.isAdmin = false;
-      $("sidebarUserName").textContent = "—";
-      $("sidebarUserEmail").textContent = "—";
-      $("sidebarUserPhoto").removeAttribute("src");
+      if ($("sidebarUserName")) $("sidebarUserName").textContent = "—";
+      if ($("sidebarUserEmail")) $("sidebarUserEmail").textContent = "—";
+      if ($("sidebarUserPhoto")) $("sidebarUserPhoto").removeAttribute("src");
       switchView("login");
       return;
     }
@@ -202,51 +213,27 @@ function wireAuth() {
 }
 
 /* ============================================================
-   CHECK ADMIN (with diagnostics)
+   CHECK ADMIN
    ============================================================ */
 async function checkAdminAndStart() {
   if (!state.user) return;
   switchView("loading");
 
-  const uid = state.user.uid;
-  const email = state.user.email || "—";
-
-  $("loadingText").innerHTML = `
-    جاري التحقق من الصلاحيات...<br/>
-    <small style="opacity:.7">UID: ${escapeHtml(uid)}</small><br/>
-    <small style="opacity:.7">Email: ${escapeHtml(email)}</small>
-  `;
-
-  let adminDoc;
-  try {
-    adminDoc = await getDoc(doc(db, "admins", uid));
-  } catch (e) {
-    // فشل القراءة (Rules أو اتصال)
-    console.error("[FaceGate] getDoc(admins) failed:", e);
+  // التحقق من الإيميل مباشرة
+  if (state.user.email !== ADMIN_EMAIL) {
     showUnauthorized({
-      title: "خطأ في التحقق من الصلاحيات",
-      reason: `كود الخطأ: ${e.code || "unknown"}\n${e.message || ""}`,
-      uid, email,
-      hint: "غالباً المشكلة في Firestore Rules. راجع تبويب Rules في Firebase Console وتأكد من نشر القواعد."
+      title: "غير مصرح",
+      reason: "هذا الحساب غير مصرح له بالدخول. يرجى استخدام الحساب المخصص للأدمن.",
+      uid: state.user.uid,
+      email: state.user.email
     });
     return;
   }
 
-  if (!adminDoc.exists()) {
-    showUnauthorized({
-      title: "الحساب غير موجود في قائمة الأدمنز",
-      reason: "تم الاتصال بـ Firestore بنجاح، لكن لا توجد وثيقة في collection `admins` تحمل نفس الـ UID.",
-      uid, email,
-      hint: `افتح Firebase Console → Firestore → collection "admins" → Add document → Document ID = ${uid}`
-    });
-    return;
-  }
-
-  // كل حاجة تمام
   state.isAdmin = true;
-  $("sidebarUserName").textContent = state.user.displayName || "أدمن";
-  $("sidebarUserEmail").textContent = state.user.email || "";
-  $("sidebarUserPhoto").src = state.user.photoURL || "";
+  if ($("sidebarUserName")) $("sidebarUserName").textContent = state.user.displayName || "أدمن";
+  if ($("sidebarUserEmail")) $("sidebarUserEmail").textContent = state.user.email || "";
+  if ($("sidebarUserPhoto")) $("sidebarUserPhoto").src = state.user.photoURL || "";
 
   try {
     await Promise.all([
@@ -265,19 +252,20 @@ async function checkAdminAndStart() {
 
 function showUnauthorized({ title, reason, uid, email, hint }) {
   state.isAdmin = false;
-
-  // عدل محتوى شاشة unauthorized عشان توضح السبب
   const view = $("view-unauthorized");
   if (view) {
-    view.querySelector("h2").textContent = title || "غير مصرح";
-    view.querySelector("p").innerHTML = `
-      ${escapeHtml(reason)}<br/><br/>
-      <code style="font-size:12px;opacity:.8">UID: ${escapeHtml(uid)}</code><br/>
-      <code style="font-size:12px;opacity:.8">Email: ${escapeHtml(email)}</code>
-      ${hint ? `<br/><br/><small style="opacity:.7">${escapeHtml(hint)}</small>` : ""}
-    `;
+    const h2 = view.querySelector("h2");
+    const p = view.querySelector("p");
+    if (h2) h2.textContent = title || "غير مصرح";
+    if (p) {
+      p.innerHTML = `
+        ${escapeHtml(reason)}<br/><br/>
+        <code style="font-size:12px;opacity:.8">UID: ${escapeHtml(uid)}</code><br/>
+        <code style="font-size:12px;opacity:.8">Email: ${escapeHtml(email)}</code>
+        ${hint ? `<br/><br/><small style="opacity:.7">${escapeHtml(hint)}</small>` : ""}
+      `;
+    }
   }
-
   switchView("unauthorized");
   console.warn("[FaceGate] Unauthorized:", { title, reason, uid, email });
 }
@@ -331,7 +319,7 @@ function renderStudentsTable(list) {
 }
 
 function wireStudents() {
-  $("studentSearch").addEventListener("input", (e) => {
+  $("studentSearch")?.addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();
     const filtered = !q ? state.students : state.students.filter((s) =>
       (s.name || "").toLowerCase().includes(q) || (s.phone || "").includes(q)
@@ -348,13 +336,13 @@ async function openStudentProfile(studentId) {
   if (!student) { toast("الطالب غير موجود", "error"); return; }
 
   state.selectedStudent = student;
-  $("profileName").textContent = student.name || "بدون اسم";
-  $("profilePhone").textContent = student.phone || "—";
-  $("profilePaid").innerHTML = student.paid
+  if ($("profileName")) $("profileName").textContent = student.name || "بدون اسم";
+  if ($("profilePhone")) $("profilePhone").textContent = student.phone || "—";
+  if ($("profilePaid")) $("profilePaid").innerHTML = student.paid
     ? '<span class="pill pill-ok">مدفوع</span>'
     : '<span class="pill pill-no">غير مدفوع</span>';
-  $("profileMonthAbsence").textContent = student.monthAbsence ?? "—";
-  $("profileTotalAbsence").textContent = student.totalAbsence ?? "—";
+  if ($("profileMonthAbsence")) $("profileMonthAbsence").textContent = student.monthAbsence ?? "—";
+  if ($("profileTotalAbsence")) $("profileTotalAbsence").textContent = student.totalAbsence ?? "—";
 
   renderProfileAttendance(studentId);
   await loadGrades(studentId);
@@ -363,6 +351,7 @@ async function openStudentProfile(studentId) {
 
 function renderProfileAttendance(studentId) {
   const list = $("profileAttendanceList");
+  if (!list) return;
   const records = state.attendance
     .filter((a) => a.studentId === studentId)
     .sort((a, b) => {
@@ -391,6 +380,7 @@ function renderProfileAttendance(studentId) {
 
 async function loadGrades(studentId) {
   const tbody = $("gradesTableBody");
+  if (!tbody) return;
   try {
     const q = query(collection(db, "students", studentId, "grades"), orderBy("createdAt", "desc"));
     const snap = await getDocs(q);
@@ -414,14 +404,14 @@ async function loadGrades(studentId) {
 }
 
 function wireProfileActions() {
-  $("togglePaidBtn").addEventListener("click", async () => {
+  $("togglePaidBtn")?.addEventListener("click", async () => {
     const s = state.selectedStudent;
     if (!s) return;
     try {
       const newPaid = !s.paid;
       await updateDoc(doc(db, "students", s.id), { paid: newPaid, updatedAt: serverTimestamp() });
       s.paid = newPaid;
-      $("profilePaid").innerHTML = newPaid
+      if ($("profilePaid")) $("profilePaid").innerHTML = newPaid
         ? '<span class="pill pill-ok">مدفوع</span>'
         : '<span class="pill pill-no">غير مدفوع</span>';
       toast(`تم ${newPaid ? "تأكيد" : "إلغاء"} الدفع`, "success");
@@ -431,7 +421,7 @@ function wireProfileActions() {
     }
   });
 
-  $("deleteStudentBtn").addEventListener("click", async () => {
+  $("deleteStudentBtn")?.addEventListener("click", async () => {
     const s = state.selectedStudent;
     if (!s) return;
     if (!confirm(`هل تريد حذف الطالب "${s.name}"؟`)) return;
@@ -450,11 +440,11 @@ function wireProfileActions() {
 /* ============================================================
    MODALS
    ============================================================ */
-function openModal(id) { $(id).classList.remove("hidden"); }
-function closeModal(id) { $(id).classList.add("hidden"); }
+function openModal(id) { $(id)?.classList.remove("hidden"); }
+function closeModal(id) { $(id)?.classList.add("hidden"); }
 
 function wireModals() {
-  $("addGradeBtn").addEventListener("click", () => openModal("gradeModal"));
+  $("addGradeBtn")?.addEventListener("click", () => openModal("gradeModal"));
   $$("[data-close-modal]").forEach((el) =>
     el.addEventListener("click", () => {
       closeModal("gradeModal");
@@ -462,7 +452,7 @@ function wireModals() {
     })
   );
 
-  $("saveGradeBtn").addEventListener("click", async () => {
+  $("saveGradeBtn")?.addEventListener("click", async () => {
     const s = state.selectedStudent;
     if (!s) return;
     const examName = $("gradeExamName").value.trim();
@@ -494,19 +484,20 @@ async function loadDashboardData() {
     const studentsSnap = await getDocs(collection(db, "students"));
     let unpaid = 0;
     studentsSnap.forEach((d) => { if (!d.data().paid) unpaid++; });
-    $("statTotalStudents").textContent = studentsSnap.size;
-    $("statUnpaid").textContent = unpaid;
+    if ($("statTotalStudents")) $("statTotalStudents").textContent = studentsSnap.size;
+    if ($("statUnpaid")) $("statUnpaid").textContent = unpaid;
 
     const today = dateKeyNow();
     const attSnap = await getDocs(query(collection(db, "attendance"), where("dateKey", "==", today)));
-    $("statTodayAttendance").textContent = attSnap.size;
+    if ($("statTodayAttendance")) $("statTodayAttendance").textContent = attSnap.size;
 
     const visSnap = await getDocs(query(collection(db, "unknown_visitors"), where("status", "==", "pending")));
-    $("statUnknown").textContent = visSnap.size;
+    if ($("statUnknown")) $("statUnknown").textContent = visSnap.size;
 
     const recentSnap = await getDocs(query(collection(db, "attendance"), orderBy("timestamp", "desc"), limit(8)));
     const recent = recentSnap.docs.map((d) => d.data());
     const list = $("recentAttendanceList");
+    if (!list) return;
 
     if (!recent.length) {
       list.innerHTML = `<div class="empty-state">لا توجد سجلات بعد</div>`;
@@ -565,6 +556,7 @@ function startVisitorsListener() {
 
 function renderVisitors() {
   const grid = $("visitorsGrid");
+  if (!grid) return;
   const pending = state.visitors.filter((v) => v.status === "pending");
   if (!pending.length) {
     grid.innerHTML = `<div class="empty-state">لا يوجد زوار مجهولون حالياً</div>`;
@@ -589,6 +581,7 @@ function updateVisitorsBadge() {
   const count = state.visitors.filter((v) => v.status === "pending").length;
   const badge = $("visitorsBadge");
   const dot = $("notifDot");
+  if (!badge || !dot) return;
   if (count > 0) {
     badge.textContent = count;
     badge.classList.remove("hidden");
@@ -600,25 +593,25 @@ function updateVisitorsBadge() {
 }
 
 function wireVisitors() {
-  $("refreshVisitorsBtn").addEventListener("click", loadVisitorsOnce);
-  $("notifBtn").addEventListener("click", () => {
+  $("refreshVisitorsBtn")?.addEventListener("click", loadVisitorsOnce);
+  $("notifBtn")?.addEventListener("click", () => {
     loadVisitorsOnce();
     switchView("visitors");
   });
 
-  $("visitorRegisterBtn").addEventListener("click", () => {
+  $("visitorRegisterBtn")?.addEventListener("click", () => {
     const v = state.selectedVisitor;
     if (!v) return;
     closeModal("visitorModal");
     switchView("add-student");
-    $("newStudentSource").value = "unknown";
-    $("newStudentName").value = "";
-    $("newStudentPhone").value = "";
-    $("newStudentPaid").value = "no";
+    if ($("newStudentSource")) $("newStudentSource").value = "unknown";
+    if ($("newStudentName")) $("newStudentName").value = "";
+    if ($("newStudentPhone")) $("newStudentPhone").value = "";
+    if ($("newStudentPaid")) $("newStudentPaid").value = "no";
     toast("املأ بيانات الطالب ثم اضغط تسجيل", "info");
   });
 
-  $("visitorDismissBtn").addEventListener("click", async () => {
+  $("visitorDismissBtn")?.addEventListener("click", async () => {
     const v = state.selectedVisitor;
     if (!v) return;
     try {
@@ -639,9 +632,9 @@ function openVisitorModal(visitorId) {
   if (!v) return;
   state.selectedVisitor = v;
   state.pendingUnknownImageUrl = v.imageUrl || null;
-  $("visitorModalImage").src = v.imageUrl || "";
-  $("visitorModalTime").textContent = formatTime(v.timestamp);
-  $("visitorModalStatus").textContent = v.status || "pending";
+  if ($("visitorModalImage")) $("visitorModalImage").src = v.imageUrl || "";
+  if ($("visitorModalTime")) $("visitorModalTime").textContent = formatTime(v.timestamp);
+  if ($("visitorModalStatus")) $("visitorModalStatus").textContent = v.status || "pending";
   openModal("visitorModal");
 }
 
@@ -701,10 +694,10 @@ async function extractDescriptorFromUrl(imageUrl) {
 }
 
 function wireAddStudent() {
-  $("addStudentForm").addEventListener("submit", async (e) => {
+  $("addStudentForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    $("addStudentError").classList.add("hidden");
-    $("addStudentSuccess").classList.add("hidden");
+    $("addStudentError")?.classList.add("hidden");
+    $("addStudentSuccess")?.classList.add("hidden");
 
     const name = $("newStudentName").value.trim();
     const phone = $("newStudentPhone").value.trim();
@@ -745,8 +738,10 @@ function wireAddStudent() {
         });
       }
 
-      $("addStudentSuccess").textContent = "تم تسجيل الطالب بنجاح";
-      $("addStudentSuccess").classList.remove("hidden");
+      if ($("addStudentSuccess")) {
+        $("addStudentSuccess").textContent = "تم تسجيل الطالب بنجاح";
+        $("addStudentSuccess").classList.remove("hidden");
+      }
 
       $("newStudentName").value = "";
       $("newStudentPhone").value = "";
@@ -759,15 +754,17 @@ function wireAddStudent() {
       await loadStudentsOnce();
       toast("تم تسجيل الطالب", "success");
     } catch (err) {
-      $("addStudentError").textContent = err.message;
-      $("addStudentError").classList.remove("hidden");
+      if ($("addStudentError")) {
+        $("addStudentError").textContent = err.message;
+        $("addStudentError").classList.remove("hidden");
+      }
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = "تسجيل الطالب";
     }
   });
 
-  $("cancelAddBtn").addEventListener("click", () => switchView("dashboard"));
+  $("cancelAddBtn")?.addEventListener("click", () => switchView("dashboard"));
 }
 
 /* ============================================================
@@ -795,5 +792,4 @@ if (document.readyState === "loading") {
   boot();
 }
 
-/* make available for debugging */
 window.__facegate = { state, db, auth };
